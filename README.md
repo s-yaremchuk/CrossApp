@@ -477,42 +477,173 @@ CLI вибирає імпортер за розширенням файла. JSON
 
 ## Лабораторна 4 — доменна модель бібліотеки
 
-- Інвентарний номер, ISBN, назва й код видання обов’язкові. Рік видання — від 1450 до поточного.
-- Номер видачі унікальний. Видати можна лише вільний примірник.
-- Один читач може мати до п’яти відкритих видач.
-- Дата повернення має бути не раніше дати видачі. Закрити видачу можна один раз.
+Мета — захистити правила бібліотеки всередині сутностей. BookCopy представляє фізичний примірник, Loan — його видачу читачу, LoanRegister — набір видач. DTO з третьої роботи зберігають формати даних.
+
+Версія для захисту — [lab04](https://github.com/s-yaremchuk/CrossApp/tree/lab04), коміт 464729f. Номери рядків нижче відповідають цьому тегу.
+
+### Запуск і очікуваний результат
 
 ~~~powershell
 git switch --detach lab04
 dotnet build
-dotnet run --project src/Cli -- --loans
+dotnet run --no-build --project src/Cli -- --loans
+~~~
+
+Сценарій навмисно виконує неправильні операції та перехоплює очікувані винятки. Частина його виводу:
+
+~~~text
+Видано C-01: Open, читач R-1.
+InvalidOperationException: Примірник C-01 вже видано.
+ArgumentOutOfRangeException: Повернення примірника C-01 раніше дати видачі 2026-10-12.
+ArgumentException: Для примірника C-02 потрібен ISBN.
+Після відмов: Open, примірник видано: True.
+InvalidOperationException: Видачу L-01 вже закрито.
+Відновлено L-01: Closed, повернено 2026-10-13.
+InvalidOperationException: Читач R-1 уже має 5 відкритих видач.
+Після повернення читач отримав N-6.
+Імпорт примірників: 1, помилок: 2.
+рядок 3: очікую 4 колонки, отримав 1
+рядок 4: Повторний інвентарний номер C-01.
+~~~
+
+Повний вивід містить також параметри винятків і повторну перевірку ранньої дати під час FromDto. Рядок «Після відмов» підтверджує збереження попереднього стану.
+
+### Інваріанти
+
+| Правило | Місце перевірки на lab04 | Виняток |
+| --- | --- | --- |
+| Номер примірника, ISBN, назва та код видання обов’язкові | BookCopy.cs, Create, рядки 16–21 | ArgumentException / ArgumentNullException |
+| Рік видання від 1450 до поточного | BookCopy.cs, рядки 22–23 | ArgumentOutOfRangeException |
+| Номер видачі унікальний | LoanRegister.cs, рядки 14–15 | InvalidOperationException |
+| Примірник має бути вільним | BookCopy.cs, рядки 40–42; LoanRegister.cs, 16–17 | InvalidOperationException |
+| До п’яти відкритих видач на читача | LoanRegister.cs, рядки 18–19 | InvalidOperationException |
+| Повернення в день видачі або пізніше | Loan.cs, рядки 33–34 | ArgumentOutOfRangeException |
+| Закриття лише відкритої видачі | Loan.cs, рядок 32 | InvalidOperationException |
+
+Файли сутностей розташовані в src/Core/Domain.
+
+### Підтвердження Definition of Done
+
+| № | Критерій | Що конкретно показати |
+| --- | --- | --- |
+| 1 | Сутності в Domain, DTO збережені | src/Core/Domain та src/Core/Dto. BookCopy, Loan, LoanRegister і окремі BookDto, ReaderDto, LoanDto. |
+| 2 | Інкапсуляція стану | BookCopy.cs, рядки 7–10. Поле _book, Id лише з get та IsIssued з private set. Issue змінює стан у рядку 42 після перевірки. |
+| 3 | Фабрика, приватний конструктор | BookCopy.cs, рядок 12 і Create у рядках 14–25. |
+| 4 | Щонайменше три інваріанти | Запуск --loans. Порожній ISBN, повторна видача, раннє повернення та незмінний стан після відмов. |
+| 5 | Відповідні типи винятків | BookCopy.cs, 19; Loan.cs, 32–34. Некоректний аргумент і заборонена станом операція мають різні типи. |
+| 6 | ToDto / FromDto | Loan.cs, 41–50. FromDto викликає BookCopy.Create, Open і Close. |
+| 7 | Успішний та невдалий сценарії в Cli | src/Cli/LoanDemo.cs, 13–23. Reject у 40–49 друкує тип та Message. |
+| 8 | Колекція лише для читання | LoanRegister.cs, 5–6. Приватний List і AsReadOnly. |
+| 9 | README та коміт lab04 | Таблиця інваріантів вище; git log -1 --oneline lab04. |
+
+### План показу коду
+
+1. Відкрийте BookCopy.cs на рядках 7–24. Поясніть, що Create перевіряє аргументи до створення, а приватні поля й сетери захищають стан.
+2. Запустіть --loans. Зіставте три відмови з перевірками таблиці. Покажіть «Після відмов».
+3. Відкрийте Loan.cs на 28–50. Поясніть перехід Open → Closed та повторне застосування перевірок у FromDto.
+4. Відкрийте LoanRegister.cs на 5–6 та 18–19. Поясніть захист колекції й ліміт читача.
+
+За потреби підтвердьте недоступність прямого присвоєння:
+
+~~~powershell
+$probe = "src/Cli/Probe$([guid]::NewGuid().ToString('N')).cs"
+try {
+    'class Probe { void Try(Core.Domain.BookCopy c) { c.IsIssued = true; } }' |
+        Set-Content -LiteralPath $probe
+    dotnet build src/Cli
+} finally { Remove-Item -LiteralPath $probe }
+dotnet build
+~~~
+
+Перша збірка має показати CS0272, повторна після видалення файла має бути успішною.
+
+### Додаткові завдання
+
+- CopyImporter.FromBooks перетворює ImportResult<BookDto> на примірники та зберігає причини й номери помилкових рядків. У data/copies.csv один примірник прийнято, два рядки відхилено.
+- LoanRegister перевіряє ліміт п’яти відкритих видач. LoanDemo.cs, 25–31 показує відмову для N-6 та успіх після повернення. Таке правило охоплює набір видач, тому перевіряється на рівні реєстру.
+- LoanStatus та switch у Loan.Close задають допустимий перехід Open → Closed і відхиляють повторне закриття.
+
+[Докладний звіт і сценарій захисту](reports/lab04.md).
+
+~~~powershell
 git switch main
 ~~~
 
-Додаткові завдання охоплюють перетворення результату імпорту на примірники з номерами помилкових рядків, ліміт відкритих видач та перехід Open → Closed через switch. [Звіт і команди для захисту](reports/lab04.md).
-
 ## Лабораторна 5 — сервісний шар і два сховища
 
-LendingService отримує IBookStore через конструктор. InMemoryBookStore починає з 16 примірників. FileBookStore зберігає каталог у data/catalog.json поруч із виконуваним файлом. Сценарій додає книгу, видає її, знаходить за номером, перевіряє дубль, повертає та показує список.
+Мета — виконувати операції каталогу з різними джерелами даних. Схема залежностей — Cli → LendingService → IBookStore → InMemoryBookStore або FileBookStore.
+
+Версія для захисту — [lab05](https://github.com/s-yaremchuk/CrossApp/tree/lab05), коміт 31b9420. Номери рядків нижче відповідають цьому тегу.
+
+### Запуск обох режимів
 
 ~~~powershell
 git switch --detach lab05
 dotnet build
 dotnet run --no-build --project src/Cli
-dotnet run --no-build --project src/Cli -- --file
+dotnet run --no-build --project src/Cli
 dotnet run --no-build --project src/Cli -- --file
 Get-Content src/Cli/bin/Debug/net10.0/data/catalog.json
+dotnet run --no-build --project src/Cli -- --file
+~~~
+
+| Режим | До додавання | Після завершення |
+| --- | --- | --- |
+| Пам’ять, кожен новий процес | 16 | 17 |
+| Файл, перший запуск зі свіжим файлом | 0 | 1 |
+| Файл, другий запуск | 1 | 2 |
+
+Наявний файл може вже містити більше записів. Кожен запуск додає один новий номер. Сценарій показує знайдений id, видачу True, відмову дубля, повернення False і список каталогу.
+
+FileBookStore зберігає масив BookCopyDto у data/catalog.json поруч зі збіркою. Елемент містить Id, вкладений Book та IsIssued. Для Debug/net10.0 шлях наведено в команді Get-Content вище. Під час першого звернення Load читає файл, після зміни Change записує новий JSON через тимчасовий файл.
+
+### Підтвердження Definition of Done
+
+| № | Критерій | Що конкретно показати на lab05 |
+| --- | --- | --- |
+| 1 | Інтерфейс сховища в Core | src/Core/Abstractions/IBookStore.cs, 5–11. List, GetById, Add, Update, Remove. |
+| 2 | Реалізації в пам’яті та файлі | src/Core/Storage/InMemoryBookStore.cs, 9–13; FileBookStore.cs, 15–24 та 34–55. Повторіть запуски обох режимів. |
+| 3 | Сервіс залежить від інтерфейсу | src/Core/Services/LendingService.cs, 7–9. Параметр IBookStore store і поле _store. |
+| 4 | Вибір реалізації у Cli | src/Cli/Program.cs, 16–19 та 113–124. StoreFactory у цьому файлі обирає реалізацію за --file. |
+| 5 | Додавання, зміна, список, пошук | src/Cli/CatalogDemo.cs, 10–21. AddBook, IssueCopy, Find, ReturnCopy та foreach по All. |
+| 6 | Зрозуміле повідомлення помилки | CatalogDemo.cs, 16–17. Повторний AddBook і catch. InMemoryBookStore.cs, 18–19 відхиляє дубль. |
+| 7 | DI-контейнер не підключено | Списки пакетів Core та Cli не містять Microsoft.Extensions.DependencyInjection. |
+| 8 | README і коміт lab05 | Назви компонентів у цьому розділі; git log -1 --oneline lab05. |
+
+~~~powershell
+dotnet list src/Core/Core.csproj package
+dotnet list src/Cli/Cli.csproj package
+git log -1 --oneline lab05
+~~~
+
+### План показу коду
+
+1. В IBookStore.cs покажіть методи на 7–11. Поясніть, що GetById повертає null для відсутнього запису.
+2. У LendingService.cs покажіть конструктор 7–9. Поясніть, що залежність передає Cli.
+3. У Program.cs покажіть 119–122. Прапорець --file обирає реалізацію, --cache додає декоратор.
+4. У CatalogDemo.cs покажіть 10–21 та запустіть обидва режими. Сервіс знаходить примірник, викликає доменну операцію й Update.
+5. У FileBookStore.cs покажіть 19–22 та 43–49. JSON містить DTO, відновлення викликає FromDto. Після повторного запуску попередні записи присутні.
+
+### Додаткові завдання
+
+~~~powershell
 dotnet run --no-build --project src/Cli -- --cache
 dotnet run --no-build --project src/Cli -- --file --cache
+~~~
+
+- CachingBookStore приймає IBookStore і реалізує той самий контракт. Покажіть TryGetValue, Hits++ і скидання ключа в Update. Лічильник підтверджує повторні читання з кешу.
+- LendingService.Search приймає Func<BookCopy, bool>. У LendingService.cs, 34–35 покажіть Where(predicate), у CatalogDemo.cs, 14 — item => item.IsIssued.
+- StoreFactory.Create(args) у Program.cs, 117–123 зосереджує вибір реалізації та декоратора. Сервіс отримує готове сховище через конструктор.
+
+[Докладний звіт і сценарій захисту](reports/lab05.md).
+
+~~~powershell
 git switch main
 ~~~
 
-За повторного запуску в пам’яті знову 16 початкових записів. У файловому режимі каталог збільшується на один запис за запуск. Додаткові завдання включають кеш читання за номером, пошук за предикатом та фабрику StoreFactory.Create(args). [Звіт, вивід і команди для захисту](reports/lab05.md).
-
-
 ### Збереження історії видач
 
-Окремий сценарій зберігає LoanDto та дати повернення між процесами через CatalogService і JsonLoanRepository.
+На main окремий сценарій зберігає LoanDto та дати повернення між процесами через CatalogService і JsonLoanRepository. Перед командами цього сценарію виконайте git switch main.
 
 ~~~powershell
 $catalog = Join-Path $env:TEMP ("library-" + [guid]::NewGuid() + ".json")
