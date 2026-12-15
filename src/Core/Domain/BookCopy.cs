@@ -38,14 +38,14 @@ public sealed class BookCopy
     internal void Issue()
     {
         if (IsIssued)
-            throw new InvalidOperationException($"Примірник {Id} вже видано.");
+            throw new DomainException($"Примірник {Id} вже видано.");
         IsIssued = true;
     }
 
     internal void Return()
     {
         if (!IsIssued)
-            throw new InvalidOperationException($"Примірник {Id} вже доступний.");
+            throw new DomainException($"Примірник {Id} вже доступний.");
         IsIssued = false;
     }
 }

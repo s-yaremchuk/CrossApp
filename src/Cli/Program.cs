@@ -9,6 +9,9 @@ using Core.Import;
 
 Console.OutputEncoding = Encoding.UTF8;
 
+if (args.Length is 2 or 3 && args[0] == "import-async")
+    return await AsyncImportDemo.RunAsync(StoreFactory.Create([]), args[1], args.Contains("--cancel"));
+
 if (args.FirstOrDefault()?.StartsWith("report-", StringComparison.Ordinal) == true)
     return ReportDemo.Run(args[0], StoreFactory.Create(args.Skip(1).ToArray()).List());
 

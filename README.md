@@ -689,3 +689,14 @@ dotnet run --project src/Cli -- report-bonus
 ~~~
 
 Where створює відкладений запит. Count виконує його на поточному джерелі. Додавання змінює кількість з 8 до 9. ToArray фіксує дев’ять результатів, очищення джерела не змінює знімок. Додатково є GroupJoin видач, TopBy у двох звітах, query syntax та Stopwatch для 100000 записів. Методний синтаксис зручний для послідовності викликів, query syntax виразніше показує групування.
+
+## Лабораторна 8 — async та тести
+
+~~~powershell
+git switch --detach lab08
+dotnet test --collect:"XPlat Code Coverage"
+dotnet run --project src/Cli -- import-async data/catalog-import.json
+dotnet run --project src/Cli -- import-async data/catalog-import.json --cancel
+~~~
+
+JsonCatalogImporter використовує асинхронний FileStream і потоковий DeserializeAsyncEnumerable. Токен проходить від Cli до імпортера й перевіряється у циклах. Ctrl+C та пов’язаний токен таймауту скасовують імпорт. DomainException описує бізнес-правила, ArgumentException — неправильні аргументи. Події надсилаються після додавання, повторний імпорт пропускає наявні id. IProgress повідомляє відсотки. Тести покривають стан після відмови, події, звіти, порожній набір, скасування, таймаут та неправильний запис. Покриття поза цими сценаріями, зокрема доступ до файлового сховища та environment-report, потребує інтеграційної перевірки.

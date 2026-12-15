@@ -42,6 +42,27 @@ public sealed class LendingService(IBookStore store, INotificationSink? sink = n
         OnChanged(copy, CatalogChangeKind.Returned);
     }
 
+    public async Task<int> ImportAsync(ICatalogImporter importer, string path,
+        CancellationToken ct = default, IProgress<int>? progress = null)
+    {
+        ct.ThrowIfCancellationRequested();
+        var items = await importer.LoadAsync(path, ct);
+        int added = 0;
+        for (int i = 0; i < items.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var copy = items[i];
+            if (_store.GetById(copy.Id) is null)
+            {
+                _store.Add(copy);
+                OnChanged(copy, CatalogChangeKind.Added);
+                added++;
+            }
+            progress?.Report((i + 1) * 100 / items.Count);
+        }
+        return added;
+    }
+
     public IReadOnlyList<BookCopy> All() => _store.List();
     public BookCopy? Find(string id) => _store.GetById(id);
     public IReadOnlyList<BookCopy> Search(Func<BookCopy, bool> predicate) =>

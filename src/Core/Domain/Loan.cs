@@ -29,11 +29,11 @@ public sealed class Loan
     {
         ReturnedOn = Status switch
         {
-            LoanStatus.Closed => throw new InvalidOperationException($"Видачу {Id} вже закрито."),
+            LoanStatus.Closed => throw new DomainException($"Видачу {Id} вже закрито."),
             _ when returnedOn < IssuedOn => throw new ArgumentOutOfRangeException(nameof(returnedOn),
                 returnedOn, $"Повернення примірника {Copy.Id} раніше дати видачі {IssuedOn:yyyy-MM-dd}."),
             LoanStatus.Open => returnedOn,
-            _ => throw new InvalidOperationException($"Невідомий стан видачі {Id}.")
+            _ => throw new DomainException($"Невідомий стан видачі {Id}.")
         };
         Copy.Return();
     }
