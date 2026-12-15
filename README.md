@@ -742,3 +742,17 @@ dotnet test
 ~~~
 
 Сховище Singleton захищене lock, сервіс Scoped. DTO визначає HTTP-контракт, доменна сутність перевіряє стан. Інтеграційний тест WebApplicationFactory виконує створення, читання, редагування, валідацію та видалення.
+
+## Лабораторна 11 — EF Core SQLite
+
+Таблиці Books(Isbn PK, Title, Year) та Copies(Id PK, Isbn FK, IsIssued) пов’язані 1:N. DbContext і EfBookStore мають Scoped lifetime. Core містить контракт IBookStore та не посилається на EF. DTO/сутності відновлюються через фабрики. Копії одного ISBN поділяють бібліографічні поля.
+
+~~~powershell
+git switch --detach lab11
+dotnet tool restore
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
+dotnet run --project src/Api --no-launch-profile -- --urls http://localhost:5080
+dotnet test
+~~~
+
+Рядок ConnectionStrings:AppDb читається з appsettings або ConnectionStrings__AppDb. Відносний шлях API обчислюється від ContentRootPath. DesignFactory для CLI міграцій приймає CROSSAPP_DB_PATH, інакше data/app.db від поточного каталогу. Щоб працювати з тим самим файлом для ef і API, задайте обом абсолютний шлях через відповідні змінні. Міграція InitialCreate збережена в Git. API також застосовує міграції під час старту. EnsureCreated не використовується. Перезапуск не очищає SQLite. База та WAL виключені з Git.

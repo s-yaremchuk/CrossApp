@@ -1,3 +1,6 @@
+using Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 using Api;
 using Core.Abstractions;
 using Core.Domain;
@@ -9,12 +12,20 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainErrorHandler>();
-builder.Services.AddSingleton<IBookStore, MemoryApiStore>();
+var connection = new SqliteConnectionStringBuilder(
+    builder.Configuration.GetConnectionString("AppDb") ?? "Data Source=data/app.db");
+connection.DataSource = Path.GetFullPath(Path.IsPathRooted(connection.DataSource)
+    ? connection.DataSource : Path.Combine(builder.Environment.ContentRootPath, connection.DataSource));
+Directory.CreateDirectory(Path.GetDirectoryName(connection.DataSource)!);
+builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connection.ToString()));
+builder.Services.AddScoped<IBookStore, EfBookStore>();
 builder.Services.AddScoped<LendingService>();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(builder.Configuration["WebOrigin"] ?? "http://localhost:5180")
         .AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
+using (var scope = app.Services.CreateScope())
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();
