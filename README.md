@@ -700,3 +700,27 @@ dotnet run --project src/Cli -- import-async data/catalog-import.json --cancel
 ~~~
 
 JsonCatalogImporter використовує асинхронний FileStream і потоковий DeserializeAsyncEnumerable. Токен проходить від Cli до імпортера й перевіряється у циклах. Ctrl+C та пов’язаний токен таймауту скасовують імпорт. DomainException описує бізнес-правила, ArgumentException — неправильні аргументи. Події надсилаються після додавання, повторний імпорт пропускає наявні id. IProgress повідомляє відсотки. Тести покривають стан після відмови, події, звіти, порожній набір, скасування, таймаут та неправильний запис. Покриття поза цими сценаріями, зокрема доступ до файлового сховища та environment-report, потребує інтеграційної перевірки.
+
+
+## Лабораторна 9 — JSON та конфігурація
+
+~~~powershell
+git switch --detach lab09
+dotnet run --project src/Cli -- config
+dotnet run --project src/Cli -- export
+$env:CROSSAPP_DATA_PATH = Join-Path $env:TEMP "crossapp-data"
+dotnet run --project src/Cli -- export
+Remove-Item Env:CROSSAPP_DATA_PATH
+dotnet run --project src/Cli -- import-async src/Cli/bin/Debug/net10.0/data/catalog.json
+~~~
+
+| Ключ | Значення / призначення |
+| --- | --- |
+| Storage:DataPath | data, відносно AppContext.BaseDirectory |
+| Storage:FileName | catalog.json |
+| Logging:MinimumLevel | Information, у Development Debug |
+| Integration:ApiKey | лише user-secrets або CROSSAPP_Integration__ApiKey |
+| CROSSAPP_DATA_PATH | окреме перевизначення кореня даних |
+| CROSSAPP_ENVIRONMENT | вибір профілю |
+
+Порядок джерел: базовий JSON → профіль JSON → user-secrets → CROSSAPP_ змінні. Проста CROSSAPP_DATA_PATH має пріоритет для шляху. Код друкує лише факт наявності секрету. User-secrets у Windows розміщені в AppData/Roaming/Microsoft/UserSecrets поза Git. Bash-приклад: CROSSAPP_DATA_PATH=/tmp/crossapp dotnet run --project src/Cli -- export. Для перевірки довільного cwd виконайте з src/Cli команду dotnet run -- config: повний шлях такий самий. Запис DTO атомарний через File.Move.

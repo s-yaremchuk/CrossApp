@@ -9,6 +9,24 @@ using Core.Import;
 
 Console.OutputEncoding = Encoding.UTF8;
 
+if (args is ["config"])
+{
+    var config = CliConfiguration.Build();
+    Console.WriteLine($"Файл: {CliConfiguration.DataPath}");
+    Console.WriteLine($"Профіль: {config["EnvironmentName"]}");
+    Console.WriteLine($"Секрет налаштовано: {!string.IsNullOrEmpty(config["Integration:ApiKey"])}");
+    return 0;
+}
+if (args is ["export"])
+{
+    var exportStore = new FileBookStore(CliConfiguration.DataPath);
+    foreach (var copy in SampleData.Copies())
+        if (exportStore.GetById(copy.Id) is null) exportStore.Add(copy);
+    Console.WriteLine($"Експортовано: {exportStore.List().Count}; {CliConfiguration.DataPath}");
+    return 0;
+}
+
+
 if (args.Length is 2 or 3 && args[0] == "import-async")
     return await AsyncImportDemo.RunAsync(StoreFactory.Create([]), args[1], args.Contains("--cancel"));
 
@@ -132,7 +150,7 @@ catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAcc
 
 internal static class StoreFactory
 {
-    internal static string DataPath => Path.Combine(AppContext.BaseDirectory, "data", "catalog.json");
+    internal static string DataPath => CliConfiguration.DataPath;
 
     internal static IBookStore Create(string[] args)
     {
