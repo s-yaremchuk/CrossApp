@@ -671,3 +671,21 @@ git switch main
 ~~~
 
 Додаткові завдання реалізують INotificationSink із ConsoleSink та FileSink і callback Action<string> в імпортері CSV. Пошук використовує Func<BookCopy, bool>. [Звіт і детальний сценарій захисту](reports/lab06.md).
+
+
+## Лабораторна 7 — LINQ
+
+ReportService приймає IEnumerable<BookCopy>. Топ сортує за роком і номером, групування рахує примірники та видані книги. Порожній набір повертає нулі.
+
+~~~powershell
+git switch --detach lab07
+dotnet build
+dotnet run --project src/Cli -- report-top
+dotnet run --project src/Cli -- report-low
+dotnet run --project src/Cli -- report-groups
+dotnet run --project src/Cli -- report-sum
+dotnet run --project src/Cli -- report-deferred
+dotnet run --project src/Cli -- report-bonus
+~~~
+
+Where створює відкладений запит. Count виконує його на поточному джерелі. Додавання змінює кількість з 8 до 9. ToArray фіксує дев’ять результатів, очищення джерела не змінює знімок. Додатково є GroupJoin видач, TopBy у двох звітах, query syntax та Stopwatch для 100000 записів. Методний синтаксис зручний для послідовності викликів, query syntax виразніше показує групування.

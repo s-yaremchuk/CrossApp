@@ -9,6 +9,9 @@ using Core.Import;
 
 Console.OutputEncoding = Encoding.UTF8;
 
+if (args.FirstOrDefault()?.StartsWith("report-", StringComparison.Ordinal) == true)
+    return ReportDemo.Run(args[0], StoreFactory.Create(args.Skip(1).ToArray()).List());
+
 if (args is ["--storage", var action, var storePath])
     return StorageDemo.Run(action, storePath);
 
