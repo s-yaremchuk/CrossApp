@@ -4,39 +4,75 @@
 
 ## Швидкий запуск поточної версії
 
-Потрібні Git і .NET SDK 10. Після клонування команди PowerShell виконуються з кореня `CrossApp`:
+Потрібні Git, .NET SDK 10 та Docker Desktop для контейнерного запуску. Для запуску net8.0 у лабораторній 2 потрібен runtime .NET 8. Команди нижче виконуються в PowerShell.
 
-```powershell
+~~~powershell
 git clone https://github.com/s-yaremchuk/CrossApp.git
-cd CrossApp
+Set-Location CrossApp
 dotnet build
-dotnet run --project src/Cli -- data/sample.csv
-dotnet run --project src/Cli -- --environment
-dotnet run --project src/Cli -- --json
-```
+dotnet test
+dotnet run --project src/Cli
+~~~
 
-Без аргументів запускається каталог у пам’яті. CSV імпортується за явно переданим шляхом. `--json` виводить інформацію
-про середовище, а для імпорту книг передай шлях до data/sample.json. Під час першої збірки потрібен доступ до
-NuGet для відновлення відсутніх targeting packs, зокрема net8.0 для Core.
+Без аргументів Cli виконує каталоговий сценарій у пам’яті. Відомості середовища доступні через --environment та --json. Для CSV передайте шлях data/sample.csv, для асинхронного імпорту використайте import-async data/catalog-import.json.
+
+### Версії лабораторних
 
 | Робота | Тег для захисту | Тема |
 | --- | --- | --- |
-| 1 | `lab01` | Середовище виконання |
-| 2 | `lab02-full` | Core, Cli та публікація |
-| 3 | `lab03-full` | Імпорт CSV та JSON |
-| 4 | `lab04` | Видача та повернення примірників |
-| 5 | `lab05` | Сервісний шар і два сховища |
-| 6 | `lab06` | Доменні події та делегати |
-| 7 | `lab07` | LINQ |
-| 8 | `lab08` | Async і тести |
-| 9 | `lab09` | Конфігурація |
-| 10 | `lab10` | HTTP API |
-| 11 | `lab11` | EF Core SQLite |
-| 12 | `lab12` | Blazor |
-| 13 | `lab13` | Архітектура |
-| 14 | `lab14` | Docker |
+| [1](#lab01) | `lab01` | Середовище виконання |
+| [2](#lab02) | `lab02-full` | Core, Cli та публікація |
+| [3](#lab03) | `lab03-full` | Імпорт CSV та JSON |
+| [4](#lab04) | `lab04` | Видача та повернення примірників |
+| [5](#lab05) | `lab05` | Сервісний шар і два сховища |
+| [6](#lab06) | `lab06` | Доменні події та делегати |
+| [7](#lab07) | `lab07` | LINQ |
+| [8](#lab08) | `lab08` | Async і тести |
+| [9](#lab09) | `lab09` | Конфігурація |
+| [10](#lab10) | `lab10` | HTTP API |
+| [11](#lab11) | `lab11` | EF Core SQLite |
+| [12](#lab12) | `lab12` | Blazor |
+| [13](#lab13) | `lab13-full` | Архітектура |
+| [14](#lab14) | `lab14-full` | Docker |
+
+### Перемикання між роботами
+
+~~~powershell
+git status
+git fetch origin --tags
+git switch --detach lab05
+dotnet build
+dotnet run --no-build --project src/Cli
+git switch main
+~~~
+
+Перед перемиканням перегляньте локальні зміни. Після вибору тегу повторно зберіть проєкт, щоб --no-build запускав саме потрібну версію. Detached HEAD дозволяє відкрити зафіксований етап. Для поточної розробки повертайтеся на main. README у main описує всі роботи, а README старого тегу відображає документацію на момент його створення.
+
+### Запуск повної системи
+
+~~~powershell
+docker compose up --build -d
+docker compose ps
+~~~
+
+API — http://localhost:8080, Web — http://localhost:8081. Для локального запуску без Docker відкрийте два термінали й виконайте команди з розділу лабораторної 12. Тривалі серверні процеси зупиняються через Ctrl+C. dotnet test запускайте в окремому терміналі.
+
+<a id="lab01"></a>
 
 ## Лабораторна 1 — середовище виконання
+
+### Що реалізовано
+
+Cli отримує назву ОС, архітектуру процесу, CLR і runtime та друкує звіт. Предметна область — бібліотека з виданнями, примірниками, читачами й видачами.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Cli/Program.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab01/src/Cli/Program.cs) | Точка входу, RuntimeInformation та перемикання текст / JSON. |
+| [src/Cli/Cli.csproj](https://github.com/s-yaremchuk/CrossApp/tree/lab01/src/Cli/Cli.csproj) | Консольний проєкт і цільовий framework. |
+| [.gitignore](https://github.com/s-yaremchuk/CrossApp/tree/lab01/.gitignore) | Виключення локальних результатів збірки. |
+
 
 Для відтворення цього етапу виконайте `git switch --detach lab01`.
 
@@ -168,7 +204,23 @@ Runtime            : .NET 10.0.12
 
 Реалізовано перевірку прапорця `--json` за допомогою `System.Text.Json` з виводом структурованих даних одним рядком із підтримкою кодування кирилиці.
 
+<a id="lab02"></a>
+
 ## Лабораторна 2 — Core + Cli, multi-targeting, публікація
+
+### Що реалізовано
+
+Збирання відомостей про середовище винесено в Core. Cli отримує готовий record та форматує результат. Core компілюється для net8.0 і net10.0.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Core/EnvironmentInfo.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab02-full/src/Core/EnvironmentInfo.cs) | Collect, визначення RID та умовна компіляція BuildNote. |
+| [src/Core/EnvironmentReport.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab02-full/src/Core/EnvironmentReport.cs) | Поля звіту середовища. |
+| [src/Core/Core.csproj](https://github.com/s-yaremchuk/CrossApp/tree/lab02-full/src/Core/Core.csproj) | TargetFrameworks для двох збірок. |
+| [scripts/Compare-Publish.ps1](https://github.com/s-yaremchuk/CrossApp/tree/lab02-full/scripts/Compare-Publish.ps1) | Чотири публікації, вимірювання та перевірка запуску. |
+
 
 Попередні розділи фіксують результати лабораторної 1. Поточний solution - `CrossApp.slnx`.
 Core (`net8.0;net10.0`) отримує дані середовища; Cli (`net10.0`) форматує їх.
@@ -322,7 +374,24 @@ dotnet run --project src/Cli
 
 `PublishSingleFile=true` пакує компоненти в один виконуваний файл. Поруч залишаються файли символів PDB. `PublishTrimmed=true` вилучає невикористаний код. Якщо застосунок знаходить член типу через рефлексію, аналізатор може вилучити потрібний член. Метадані для JSON генерує `ReportJsonContext`. Перевірена збірка завершилася без попереджень ILLink. [Звіт із вимірами](reports/lab02-extra.md)
 
+<a id="lab03"></a>
+
 ## Лабораторна 3 — records, pattern matching, CSV
+
+### Що реалізовано
+
+Імпортер перетворює CSV або JSON на DTO. Коректні записи й помилки повертаються разом. Для змішаного CSV розпізнаються книги та читачі.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Core/Dto/BookDto.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab03-full/src/Core/Dto/BookDto.cs) | Record книги, необов’язковий Author. |
+| [src/Core/Dto/ReaderDto.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab03-full/src/Core/Dto/ReaderDto.cs) | Record читача, необов’язковий Email. |
+| [src/Core/Import/BookCsvImporter.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab03-full/src/Core/Import/BookCsvImporter.cs) | Read, ParseLine і ParseBook, номери рядків. |
+| [src/Core/Import/BookJsonImporter.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab03-full/src/Core/Import/BookJsonImporter.cs) | Перевірка елементів масиву JSON. |
+| [data/sample.csv](https://github.com/s-yaremchuk/CrossApp/tree/lab03-full/data/sample.csv) | 10 коректних та 3 пошкоджені записи. |
+
 
 Повний [звіт із ходом роботи, поясненнями патернів, виводом та сценарієм захисту](reports/lab03.md).
 
@@ -357,6 +426,8 @@ Record обрано, бо рядок файлу представляє дані,
 створює копію, а початковий record залишається без змін.
 
 ### Розбір через switch expression
+
+Нижче наведено початковий варіант із тегу lab03. На lab03-full перевірки книги розташовані в ParseBook, а ParseLine також розпізнає префікси змішаного CSV.
 
 ```csharp
     private static ParseOutcome ParseLine(string line)
@@ -483,7 +554,24 @@ CLI вибирає імпортер за розширенням файла. JSON
 
 Після імпорту CLI друкує статистику одним рядком. Частка помилок дорівнює `100 × пропущено / усього`. Для порожнього набору результат дорівнює 0%. [Звіт із прикладами](reports/lab03-extra.md)
 
+<a id="lab04"></a>
+
 ## Лабораторна 4 — доменна модель бібліотеки
+
+### Що реалізовано
+
+BookCopy захищає стан примірника, Loan — стан видачі, LoanRegister — правила для набору видач. Після відхиленої операції попередній стан зберігається.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Core/Domain/BookCopy.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab04/src/Core/Domain/BookCopy.cs) | Приватний конструктор, Create, Issue, мапінг DTO. |
+| [src/Core/Domain/Loan.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab04/src/Core/Domain/Loan.cs) | Дати, LoanStatus, Close та FromDto. |
+| [src/Core/Domain/LoanRegister.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab04/src/Core/Domain/LoanRegister.cs) | Унікальні номери й ліміт відкритих видач. |
+| [src/Cli/LoanDemo.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab04/src/Cli/LoanDemo.cs) | Успішні та навмисно неправильні операції. |
+| [src/Core/Import/CopyImporter.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab04/src/Core/Import/CopyImporter.cs) | Доменна перевірка результату CSV-імпорту. |
+
 
 Мета — захистити правила бібліотеки всередині сутностей. BookCopy представляє фізичний примірник, Loan — його видачу читачу, LoanRegister — набір видач. DTO з третьої роботи зберігають формати даних.
 
@@ -577,7 +665,25 @@ dotnet build
 git switch main
 ~~~
 
+<a id="lab05"></a>
+
 ## Лабораторна 5 — сервісний шар і два сховища
+
+### Що реалізовано
+
+LendingService виконує бізнес-операції через IBookStore. Дві реалізації взаємозамінні, конкретні об’єкти створює Cli.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Core/Abstractions/IBookStore.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab05/src/Core/Abstractions/IBookStore.cs) | Контракт List, GetById, Add, Update, Remove. |
+| [src/Core/Services/LendingService.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab05/src/Core/Services/LendingService.cs) | Додавання, видача, повернення, пошук і список. |
+| [src/Core/Storage/InMemoryBookStore.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab05/src/Core/Storage/InMemoryBookStore.cs) | Словник DTO та знімки сутностей. |
+| [src/Core/Storage/FileBookStore.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab05/src/Core/Storage/FileBookStore.cs) | Ліниве читання JSON і атомарна заміна файла. |
+| [src/Core/Storage/CachingBookStore.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab05/src/Core/Storage/CachingBookStore.cs) | Декоратор читання з кешем. |
+| [src/Cli/Program.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab05/src/Cli/Program.cs) | StoreFactory і передавання залежності через конструктор. |
+
 
 Мета — виконувати операції каталогу з різними джерелами даних. Схема залежностей — Cli → LendingService → IBookStore → InMemoryBookStore або FileBookStore.
 
@@ -664,7 +770,40 @@ Remove-Item -LiteralPath $catalog,($catalog + ".lock")
 
 Перші два запуски показують Open, останній — Closed. Повторне повернення повертає код 1.
 
+
+### Короткі відповіді для захисту № 5
+
+| Питання | Відповідь |
+| --- | --- |
+| Де composition root? | Program.cs створює залежності. StoreFactory.Create вибирає сховище, Program передає його в LendingService. |
+| Чому сервіс не створює сховище? | Передана залежність дозволяє замінити спосіб зберігання та перевірити сервіс без диска. |
+| Dependency Inversion і Dependency Injection | Перше задає залежність від абстракції, друге передає об’єкт ззовні через конструктор. |
+| Навіщо IReadOnlyList? | Контракт надає читання. Реалізації повертають знімки, а зміни зберігаються через Add, Update і Remove. |
+| Що зміниться з базою даних? | Потрібна нова реалізація IBookStore і її підключення. Операції сервісу продовжують працювати через контракт. |
+| Навіщо DTO для файла? | DTO визначає формат зберігання, FromDto відновлює сутність із перевірками її правил. |
+| Скільки методів у контракті? | П’ять потрібних операцій. Кожен доданий метод доведеться підтримувати в усіх реалізаціях. |
+| Як тестувати без диска? | Передати новий InMemoryBookStore та перевіряти результат через Find і All. |
+| Навіщо файловий кеш? | Load читає JSON один раз на екземпляр, а наступні звернення працюють з пам’яттю. |
+| Чи потрібен DI-контейнер? | Для цього етапу достатньо new і передавання через конструктор у Program.cs. |
+
+<a id="lab06"></a>
+
 ## Лабораторна 6 — доменні події та делегати
+
+### Що реалізовано
+
+Сервіс піднімає Changed після успішної зміни та запису стану. Логування й лічильник реалізовані підписниками у Cli.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Core/Events/CatalogChangedEventArgs.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab06/src/Core/Events/CatalogChangedEventArgs.cs) | Вид зміни, номер, стан і час. |
+| [src/Core/Services/LendingService.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab06/src/Core/Services/LendingService.cs) | Changed, OnChanged і сигнатура пошуку Func. |
+| [src/Cli/EventDemo.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab06/src/Cli/EventDemo.cs) | Підписки, відписки, журнал та лічильник. |
+| [src/Cli/NotificationSinks.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab06/src/Cli/NotificationSinks.cs) | ConsoleSink і FileSink для ручного DI. |
+| [src/Core/Import/BookCsvImporter.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab06/src/Core/Import/BookCsvImporter.cs) | Action<string> для повідомлення про пропуск. |
+
 
 LendingService.Changed повідомляє про успішні зміни. Cli підписує логер і лічильник. Журнали зберігаються у logs поруч із виконуваним файлом. Повторна видача не збільшує лічильник. Після відписки логера працює лічильник, після обох відписок змінюється лише стан.
 
@@ -681,7 +820,26 @@ git switch main
 Додаткові завдання реалізують INotificationSink із ConsoleSink та FileSink і callback Action<string> в імпортері CSV. Пошук використовує Func<BookCopy, bool>. [Звіт і детальний сценарій захисту](reports/lab06.md).
 
 
+<a id="lab07"></a>
+
 ## Лабораторна 7 — LINQ
+
+### Результат перевірки
+
+Підкоманди report-top, report-low, report-groups і report-sum виконують окремі звіти. Початковий набір має 16 примірників, 8 виданих і 8 вільних. report-deferred показує 8 → 9 → знімок 9. report-bonus також перевіряє рівність методного й query-синтаксисів та вимірює 100000 записів.
+
+### Що реалізовано
+
+Запити LINQ працюють над IEnumerable<BookCopy> та проєктують результати у DTO. Агрегати обробляють порожній набір, а топ має другий ключ сортування.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Core/Services/ReportService.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab07/src/Core/Services/ReportService.cs) | Available, Top, Groups, Totals, Popular, Lending і TopBy. |
+| [src/Core/SampleData.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab07/src/Core/SampleData.cs) | 16 примірників восьми видань із різним станом. |
+| [src/Cli/ReportDemo.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab07/src/Cli/ReportDemo.cs) | Чотири звіти, відкладене виконання й вимір часу. |
+
 
 ReportService приймає IEnumerable<BookCopy>. Топ сортує за роком і номером, групування рахує примірники та видані книги. Порожній набір повертає нулі.
 
@@ -698,7 +856,29 @@ dotnet run --project src/Cli -- report-bonus
 
 Where створює відкладений запит. Count виконує його на поточному джерелі. Додавання змінює кількість з 8 до 9. ToArray фіксує дев’ять результатів, очищення джерела не змінює знімок. Додатково є GroupJoin видач, TopBy у двох звітах, query syntax та Stopwatch для 100000 записів. Методний синтаксис зручний для послідовності викликів, query syntax виразніше показує групування.
 
+<a id="lab08"></a>
+
 ## Лабораторна 8 — async та тести
+
+### Результат перевірки
+
+На тегу lab08 проходять 9 тестових випадків. --cancel виводить «Імпорт скасовано» і повертає код 2. Некоректні дані дають код 1. Повторний імпорт пропускає наявні id. Скасування під час додавання зберігає вже додані записи, тому повторний запуск може продовжити імпорт.
+
+### Що реалізовано
+
+Асинхронний імпорт використовує справжнє файлове I/O. CancellationToken передається між шарами, скасування відрізняється від помилки даних.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Core/Import/JsonCatalogImporter.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab08/src/Core/Import/JsonCatalogImporter.cs) | FileStream, StreamAsync, EnumeratorCancellation. |
+| [src/Core/Abstractions/ICatalogImporter.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab08/src/Core/Abstractions/ICatalogImporter.cs) | Асинхронний контракт імпортера. |
+| [src/Core/Services/LendingService.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab08/src/Core/Services/LendingService.cs) | ImportAsync, пропуск наявних id та прогрес. |
+| [src/Core/Domain/DomainException.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab08/src/Core/Domain/DomainException.cs) | Виняток бізнес-правил. |
+| [src/Cli/AsyncImportDemo.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab08/src/Cli/AsyncImportDemo.cs) | Ctrl+C, пов’язані токени та обробка скасування. |
+| [tests/Core.Tests/UnitTest1.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab08/tests/Core.Tests/UnitTest1.cs) | Тести інваріантів, подій, звітів та таймауту. |
+
 
 ~~~powershell
 git switch --detach lab08
@@ -710,7 +890,28 @@ dotnet run --project src/Cli -- import-async data/catalog-import.json --cancel
 JsonCatalogImporter використовує асинхронний FileStream і потоковий DeserializeAsyncEnumerable. Токен проходить від Cli до імпортера й перевіряється у циклах. Ctrl+C та пов’язаний токен таймауту скасовують імпорт. DomainException описує бізнес-правила, ArgumentException — неправильні аргументи. Події надсилаються після додавання, повторний імпорт пропускає наявні id. IProgress повідомляє відсотки. Тести покривають стан після відмови, події, звіти, порожній набір, скасування, таймаут та неправильний запис. Покриття поза цими сценаріями, зокрема доступ до файлового сховища та environment-report, потребує інтеграційної перевірки.
 
 
+<a id="lab09"></a>
+
 ## Лабораторна 9 — JSON та конфігурація
+
+### Результат перевірки
+
+Команда config показує повний шлях і лише факт наявності секрету. Запуски з кореня та src/Cli дають однаковий шлях. export записує 16 зразків у налаштований каталог. Файли appsettings копіюються поруч зі збіркою.
+
+### Що реалізовано
+
+Конфігурація відділяє параметри середовища від коду. Відносні шляхи обчислюються від каталогу збірки, секрети читаються поза репозиторієм.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Core/Configuration/AppOptions.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab09/src/Core/Configuration/AppOptions.cs) | StorageOptions та побудова абсолютного шляху. |
+| [src/Cli/CliConfiguration.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab09/src/Cli/CliConfiguration.cs) | Порядок джерел конфігурації й CROSSAPP_DATA_PATH. |
+| [src/Cli/appsettings.json](https://github.com/s-yaremchuk/CrossApp/tree/lab09/src/Cli/appsettings.json) | Базові параметри. |
+| [src/Cli/appsettings.Development.json](https://github.com/s-yaremchuk/CrossApp/tree/lab09/src/Cli/appsettings.Development.json) | Параметри профілю Development. |
+| [src/Core/Storage/FileBookStore.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab09/src/Core/Storage/FileBookStore.cs) | Серіалізація DTO та File.Move. |
+
 
 ~~~powershell
 git switch --detach lab09
@@ -733,7 +934,28 @@ dotnet run --project src/Cli -- import-async src/Cli/bin/Debug/net10.0/data/cata
 
 Порядок джерел: базовий JSON → профіль JSON → user-secrets → CROSSAPP_ змінні. Проста CROSSAPP_DATA_PATH має пріоритет для шляху. Код друкує лише факт наявності секрету. User-secrets у Windows розміщені в AppData/Roaming/Microsoft/UserSecrets поза Git. Bash-приклад: CROSSAPP_DATA_PATH=/tmp/crossapp dotnet run --project src/Cli -- export. Для перевірки довільного cwd виконайте з src/Cli команду dotnet run -- config: повний шлях такий самий. Запис DTO атомарний через File.Move.
 
+<a id="lab10"></a>
+
 ## Лабораторна 10 — Minimal API
+
+### Результат перевірки
+
+Інтеграційний тест підтверджує POST 201, GET 200, помилковий PUT 400, правильний PUT 204, DELETE 204 і наступний GET 404. Список має items та total. Запуск зі стандартним in-memory сховищем на lab10 починає новий каталог після перезапуску.
+
+### Що реалізовано
+
+Minimal API надає HTTP CRUD каталогу. Endpoint-фільтр перевіряє запит до виклику операції, помилки мають формат ProblemDetails.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Api/Program.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab10/src/Api/Program.cs) | Маршрути, DI, CORS і OpenAPI. |
+| [src/Api/BookRequest.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab10/src/Api/BookRequest.cs) | На тегу lab10 тут DTO, FluentValidation і endpoint-фільтр. |
+| [src/Api/DomainErrorHandler.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab10/src/Api/DomainErrorHandler.cs) | Перетворення винятків на HTTP-відповіді. |
+| [src/Api/MemoryApiStore.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab10/src/Api/MemoryApiStore.cs) | На тегу lab10 — Singleton-сховище з lock. |
+| [tests/Api.Tests/UnitTest1.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab10/tests/Api.Tests/UnitTest1.cs) | Наскрізний CRUD-тест через WebApplicationFactory. |
+
 
 ~~~powershell
 git switch --detach lab10
@@ -751,7 +973,28 @@ dotnet test
 
 Сховище Singleton захищене lock, сервіс Scoped. DTO визначає HTTP-контракт, доменна сутність перевіряє стан. Інтеграційний тест WebApplicationFactory виконує створення, читання, редагування, валідацію та видалення.
 
+<a id="lab11"></a>
+
 ## Лабораторна 11 — EF Core SQLite
+
+### Результат перевірки
+
+Після перезапуску API SQLite зберігає записи. Міграція містить зовнішній ключ Copies.Isbn → Books.Isbn. Для однієї бази у dotnet ef та API задайте однаковий абсолютний шлях у CROSSAPP_DB_PATH та ConnectionStrings__AppDb.
+
+### Що реалізовано
+
+API використовує SQLite через реалізацію контракту з Core. Бібліографічне видання та фізичні примірники мають зв’язок 1:N.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Infrastructure/AppDbContext.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab11/src/Infrastructure/AppDbContext.cs) | Books, Copies, первинні та зовнішній ключі. |
+| [src/Infrastructure/EfBookStore.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab11/src/Infrastructure/EfBookStore.cs) | CRUD, AsNoTracking і мапінг сутностей. |
+| [src/Infrastructure/DesignFactory.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab11/src/Infrastructure/DesignFactory.cs) | Створення контексту для dotnet ef. |
+| [src/Infrastructure/Migrations](https://github.com/s-yaremchuk/CrossApp/tree/lab11/src/Infrastructure/Migrations) | InitialCreate та snapshot моделі. |
+| [src/Api/Program.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab11/src/Api/Program.cs) | Scoped-контекст, конфігурація SQLite, Database.Migrate. |
+
 
 Таблиці Books(Isbn PK, Title, Year) та Copies(Id PK, Isbn FK, IsIssued) пов’язані 1:N. DbContext і EfBookStore мають Scoped lifetime. Core містить контракт IBookStore та не посилається на EF. DTO/сутності відновлюються через фабрики. Копії одного ISBN поділяють бібліографічні поля.
 
@@ -765,7 +1008,27 @@ dotnet test
 
 Рядок ConnectionStrings:AppDb читається з appsettings або ConnectionStrings__AppDb. Відносний шлях API обчислюється від ContentRootPath. DesignFactory для CLI міграцій приймає CROSSAPP_DB_PATH, інакше data/app.db від поточного каталогу. Щоб працювати з тим самим файлом для ef і API, задайте обом абсолютний шлях через відповідні змінні. Міграція InitialCreate збережена в Git. API також застосовує міграції під час старту. EnsureCreated не використовується. Перезапуск не очищає SQLite. База та WAL виключені з Git.
 
+<a id="lab12"></a>
+
 ## Лабораторна 12 — Blazor
+
+### Результат перевірки
+
+Створення та редагування перевірено в браузері. Порожня форма показує помилки Id, Isbn і Title від API. Пошук і сортування надсилаються query-параметрами, видалення вимагає підтвердження, попередні HTTP-запити скасовуються.
+
+### Що реалізовано
+
+Blazor InteractiveServer викликає API через HttpClient. Форма записує дані до SQLite, а серверні помилки відображаються користувачеві.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [src/Web/Components/Pages/Home.razor](https://github.com/s-yaremchuk/CrossApp/tree/lab12/src/Web/Components/Pages/Home.razor) | Список, форма, Save, Delete, ShowError і скасування. |
+| [src/Web/Program.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab12/src/Web/Program.cs) | Реєстрація HttpClient та інтерактивного режиму. |
+| [src/Web/appsettings.json](https://github.com/s-yaremchuk/CrossApp/tree/lab12/src/Web/appsettings.json) | Api:BaseUrl. |
+| [src/Contracts/BookRequest.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab12/src/Contracts/BookRequest.cs) | Спільні BookRequest і BookPage для HTTP-контракту. |
+
 
 Обрано InteractiveServer: C# компонента виконується на сервері Web, браузер отримує оновлення через SignalR. Web посилається лише на Contracts, API — окремий HTTP процес.
 
@@ -791,12 +1054,33 @@ dotnet run --project src/Web --no-launch-profile -- --urls http://localhost:5180
 Додатково реалізовано підтвердження видалення, пошук/сортування на API, спільні Contracts та скасування попереднього запиту й Dispose. Спільний контракт зменшує дублювання, але потребує узгодженого оновлення клієнта й сервера. У браузері перевірено створення UI-01, редагування назви й відображення помилок порожньої форми.
 
 
+<a id="lab13"></a>
+
 ## Лабораторна 13 — архітектура та якість
+
+### Результат перевірки
+
+На завершеній версії проходять 10 тестів Core і один наскрізний API-тест. Build має 0 попереджень. Для перевірки формату після перемикання використовуйте lab13-full із .gitattributes.
+
+### Що реалізовано
+
+Перевірено напрямки залежностей, вилучено невикористані класи та застосовано спільні правила форматування. Для Windows рекомендовано тег lab13-full із правилами LF.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [.editorconfig](https://github.com/s-yaremchuk/CrossApp/tree/lab13-full/.editorconfig) | Відступи та стиль. |
+| [.gitattributes](https://github.com/s-yaremchuk/CrossApp/tree/lab13-full/.gitattributes) | На lab13-full фіксує LF після checkout. |
+| [Directory.Build.props](https://github.com/s-yaremchuk/CrossApp/tree/lab13-full/Directory.Build.props) | Nullable, аналізатори та TreatWarningsAsErrors. |
+| [tests/Core.Tests/UnitTest1.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab13-full/tests/Core.Tests/UnitTest1.cs) | Архітектурний тест CoreHasNoOuterLayerDependencies. |
+| [src/Api/Program.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab13-full/src/Api/Program.cs) | CamelCase та сумісні /api/books і /api/v1/books. |
+
 
 Залежності спрямовані до контрактів Core. Core не посилається на інші проєкти. Infrastructure → Core. Api → Core, Infrastructure, Contracts. Cli → Core. Web → Contracts і HTTP API. Core.Tests → Core. Api.Tests → Api. EF та міграції вже розміщені в Infrastructure з lab11. Мертвий MemoryApiStore та шаблонні Counter/Weather видалено. Перевірку бізнес-правил збережено в Core.
 
 ~~~powershell
-git switch --detach lab13
+git switch --detach lab13-full
 dotnet list src/Core/Core.csproj reference
 dotnet list src/Core/Core.csproj package
 dotnet format --verify-no-changes
@@ -809,10 +1093,31 @@ dotnet test
 Залишковий технічний борг: IBookStore синхронний для SQLite; кеш читання розрахований на локальні зміни через цей декоратор; додатковий режим історії видач має окреме JSON-сховище.
 
 
+<a id="lab14"></a>
+
 ## Лабораторна 14 — Docker та Compose
 
+### Результат перевірки
+
+Підтверджено health 200, POST 201, GET 200 і GET того самого запису після down/up — 200. Багатоплатформна збірка amd64/arm64 створює OCI-архів. Публікація GHCR залишається залежною від прав реєстру, її поточний стан наведено нижче.
+
+### Що реалізовано
+
+Multi-stage образи відокремлюють SDK-збірку від runtime. Compose запускає API та Web, SQLite зберігається у named volume.
+
+### Основні файли
+
+| Файл | Призначення |
+| --- | --- |
+| [Dockerfile](https://github.com/s-yaremchuk/CrossApp/tree/lab14-full/Dockerfile) | Збірка API й фінальний aspnet runtime. |
+| [Dockerfile.web](https://github.com/s-yaremchuk/CrossApp/tree/lab14-full/Dockerfile.web) | Публікація Blazor разом зі статичними ресурсами. |
+| [docker-compose.yml](https://github.com/s-yaremchuk/CrossApp/tree/lab14-full/docker-compose.yml) | Сервіси, порти, environment та library-data. |
+| [.dockerignore](https://github.com/s-yaremchuk/CrossApp/tree/lab14-full/.dockerignore) | Виключення локальних артефактів і баз даних. |
+| [.env.example](https://github.com/s-yaremchuk/CrossApp/tree/lab14-full/.env.example) | API_PORT, WEB_PORT та DB_NAME. |
+
+
 ~~~powershell
-git switch --detach lab14
+git switch --detach lab14-full
 Copy-Item .env.example .env
 docker compose up --build -d
 docker compose ps
