@@ -27,6 +27,14 @@ NuGet для відновлення відсутніх targeting packs, зокр
 | 4 | `lab04` | Видача та повернення примірників |
 | 5 | `lab05` | Сервісний шар і два сховища |
 | 6 | `lab06` | Доменні події та делегати |
+| 7 | `lab07` | LINQ |
+| 8 | `lab08` | Async і тести |
+| 9 | `lab09` | Конфігурація |
+| 10 | `lab10` | HTTP API |
+| 11 | `lab11` | EF Core SQLite |
+| 12 | `lab12` | Blazor |
+| 13 | `lab13` | Архітектура |
+| 14 | `lab14` | Docker |
 
 ## Лабораторна 1 — середовище виконання
 
@@ -799,3 +807,47 @@ dotnet test
 .editorconfig задає відступи й LF, Directory.Build.props вмикає аналізатори та TreatWarningsAsErrors. Архітектурний тест забороняє зовнішні залежності Core. Усі 400/404 використовують ProblemDetails; для валідації є errors. Приклад 404: {"type":"https://tools.ietf.org/html/rfc9110#section-15.5.5","title":"Примірник не знайдено.","status":404}. JSON має camelCase. Маршрути /api/v1/books мають той самий контракт, /api/books лишається сумісною адресою. Подальші несумісні зміни потребуватимуть v2, v1 зберігатиметься на час переходу клієнтів.
 
 Залишковий технічний борг: IBookStore синхронний для SQLite; кеш читання розрахований на локальні зміни через цей декоратор; додатковий режим історії видач має окреме JSON-сховище.
+
+
+## Лабораторна 14 — Docker та Compose
+
+~~~powershell
+git switch --detach lab14
+Copy-Item .env.example .env
+docker compose up --build -d
+docker compose ps
+curl.exe http://localhost:8080/health
+docker compose logs -f api
+docker compose down
+docker compose up -d
+~~~
+
+API — http://localhost:8080/api/books, health — http://localhost:8080/health, Web — http://localhost:8081. Scalar доступний лише у Development. Фінальні образи використовують aspnet:10.0 та користувача app. SDK лишається на build-етапі. У Dockerfile.web publish повторно відновлює залежності після копіювання Razor-файлів, щоб додати неявні статичні ресурси Blazor.
+
+SQLite розміщено в named volume library-data, файл у контейнері /app/data/app.db. Docker керує фізичним розташуванням тому на хості. down зберігає том, down -v видаляє його разом із даними. ConnectionStrings__AppDb та ASPNETCORE_URLS передаються через environment. Web звертається до http://api:8080 усередині мережі Compose.
+
+### Перевірка персистентності
+
+~~~powershell
+$item = @{id="DEMO-14";isbn="9780141439518";title="Книга";year=1813}
+Invoke-RestMethod http://localhost:8080/api/books -Method Post -ContentType application/json -Body ($item | ConvertTo-Json)
+docker compose down
+docker compose up -d
+Invoke-RestMethod http://localhost:8080/api/books/DEMO-14
+~~~
+
+Після готовності API остання команда має повернути ту саму книгу. У перевіреному запуску health=200, POST=201, GET=200 та GET після down/up=200. Образ API має розмір 435 MB за docker images, список SDK у ньому порожній.
+
+### Додаткові завдання
+
+- Другий сервіс web запускає Blazor однією командою Compose.
+- .env.example задає API_PORT, WEB_PORT, DB_NAME. Файл .env ігнорується Git. Якщо 8080 зайнятий, змініть API_PORT=8082 у .env і виконайте docker compose up -d. Змінюється порт хоста, порт контейнера залишається 8080.
+- Багатоплатформна збірка перевірена для linux/amd64 та linux/arm64. Build-етап використовує BUILDPLATFORM, managed-збірки разом із runtime-залежностями пакуються для фінального runtime відповідної платформи.
+
+~~~powershell
+docker buildx build --platform linux/amd64,linux/arm64 --output type=oci,dest=crossapp-multi.tar -t crossapp-api:multi .
+docker tag crossapp-api:lab14 ghcr.io/s-yaremchuk/crossapp:lab14
+docker push ghcr.io/s-yaremchuk/crossapp:lab14
+~~~
+
+Публікація GHCR потребує docker login ghcr.io та права write:packages. Локальна збірка й Compose перевірені. Реєстр поки відхиляє push повідомленням denied, тому опублікований образ ще не підтверджено.
