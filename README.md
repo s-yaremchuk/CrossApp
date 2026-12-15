@@ -915,24 +915,37 @@ JsonCatalogImporter використовує асинхронний FileStream �
 
 ~~~powershell
 git switch --detach lab09
+dotnet build
+dotnet test
 dotnet run --project src/Cli -- config
 dotnet run --project src/Cli -- export
 $env:CROSSAPP_DATA_PATH = Join-Path $env:TEMP "crossapp-data"
 dotnet run --project src/Cli -- export
 Remove-Item Env:CROSSAPP_DATA_PATH
+$env:CROSSAPP_ENVIRONMENT = "Development"
+$env:CROSSAPP_Integration__ApiKey = "demo-secret-key"
+dotnet run --project src/Cli -- config
+Remove-Item Env:CROSSAPP_ENVIRONMENT
+Remove-Item Env:CROSSAPP_Integration__ApiKey
 dotnet run --project src/Cli -- import-async src/Cli/bin/Debug/net10.0/data/catalog.json
+~~~
+
+Приклади змінних середовища у **bash** (Linux/macOS):
+
+~~~bash
+CROSSAPP_DATA_PATH=/tmp/crossapp CROSSAPP_ENVIRONMENT=Production CROSSAPP_Integration__ApiKey=demo-secret-key dotnet run --project src/Cli -- config
 ~~~
 
 | Ключ | Значення / призначення |
 | --- | --- |
 | Storage:DataPath | data, відносно AppContext.BaseDirectory |
 | Storage:FileName | catalog.json |
-| Logging:MinimumLevel | Information, у Development Debug |
-| Integration:ApiKey | лише user-secrets або CROSSAPP_Integration__ApiKey |
+| Logging:MinimumLevel | Information, у Development — Debug |
+| Integration:ApiKey | лише user-secrets або `CROSSAPP_Integration__ApiKey` (заміна `:` на `__`) |
 | CROSSAPP_DATA_PATH | окреме перевизначення кореня даних |
-| CROSSAPP_ENVIRONMENT | вибір профілю |
+| CROSSAPP_ENVIRONMENT | вибір профілю (`Development` завантажує `appsettings.Development.json` з рівнем `Debug`; `Production` використовує базовий `appsettings.json` з рівнем `Information`) |
 
-Порядок джерел: базовий JSON → профіль JSON → user-secrets → CROSSAPP_ змінні. Проста CROSSAPP_DATA_PATH має пріоритет для шляху. Код друкує лише факт наявності секрету. User-secrets у Windows розміщені в AppData/Roaming/Microsoft/UserSecrets поза Git. Bash-приклад: CROSSAPP_DATA_PATH=/tmp/crossapp dotnet run --project src/Cli -- export. Для перевірки довільного cwd виконайте з src/Cli команду dotnet run -- config: повний шлях такий самий. Запис DTO атомарний через File.Move.
+Порядок джерел: базовий JSON → профіль JSON → user-secrets → `CROSSAPP_` змінні (вкладені ключі передаються через `__`, наприклад `CROSSAPP_Storage__DataPath` або `CROSSAPP_Integration__ApiKey`). Проста `CROSSAPP_DATA_PATH` має пріоритет для шляху. Код друкує лише факт наявності секрету. Налаштування `user-secrets`: `dotnet user-secrets set "Integration:ApiKey" "demo-key" --project src/Cli` — у Windows зберігається в `%APPDATA%\Microsoft\UserSecrets\<UserSecretsId>\secrets.json`, у Linux/macOS — в `~/.microsoft/usersecrets/<UserSecretsId>/secrets.json` (поза Git). Для перевірки довільного `cwd` виконайте з підкаталогу `src/Cli` команду `dotnet run -- config`: повний шлях такий самий. Запис DTO атомарний через `File.Move`.
 
 <a id="lab10"></a>
 
@@ -963,12 +976,22 @@ $env:ASPNETCORE_ENVIRONMENT="Development"
 dotnet run --project src/Api --no-launch-profile -- --urls http://localhost:5080
 ~~~
 
-Scalar — http://localhost:5080/scalar/v1, OpenAPI — /openapi/v1.json. Маршрути /api/books підтримують GET списку (page, pageSize, search, sort), GET /{id}, POST, PUT /{id}, DELETE /{id}. JSON тіла: {"id":"C1","isbn":"isbn","title":"Книга","year":2000,"isIssued":false}. POST повертає 201 з Location, PUT/DELETE 204, відсутній id 404, валідація 400 з errors, конфлікт 409. FluentValidation викликається endpoint-фільтром. Неочікувані помилки дають ProblemDetails без деталей реалізації.
+Scalar — `http://localhost:5080/scalar/v1`, OpenAPI — `/openapi/v1.json`. Маршрути `/api/books` підтримують `GET` списку (`page`, `pageSize`, `search`, `sort`), `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}`. Вхідне тіло запиту (`BookRequest`): `{"id":"C1","isbn":"isbn","title":"Книга","year":2000}`; відповідь (`BookDto`) додатково містить `"isIssued":false`. `POST` повертає `201` з `Location`, `PUT`/`DELETE` — `204`, відсутній `id` — `404`, помилка валідації — `400` (`ValidationProblemDetails` з `errors`), конфлікт — `409`. FluentValidation викликається endpoint-фільтром. Неочікувані помилки дають `ProblemDetails` без деталей реалізації.
 
 ~~~powershell
+# Перевірка CRUD у PowerShell (подвійні лапки всередині JSON екрануються для curl.exe)
 curl.exe -i http://localhost:5080/api/books
-curl.exe -i -H "Content-Type: application/json" -d '{"id":"C1","isbn":"isbn","title":"Книга","year":2000}' http://localhost:5080/api/books
+curl.exe -i -H "Content-Type: application/json" -d "{\"id\":\"C1\",\"isbn\":\"9780141439518\",\"title\":\"Книга\",\"year\":2000}" http://localhost:5080/api/books
+curl.exe -i http://localhost:5080/api/books/C1
+curl.exe -i -X PUT -H "Content-Type: application/json" -d "{\"id\":\"C1\",\"isbn\":\"9780141439518\",\"title\":\"Оновлена книга\",\"year\":2001}" http://localhost:5080/api/books/C1
+curl.exe -i -X POST -H "Content-Type: application/json" -d "{\"id\":\"\",\"isbn\":\"\",\"title\":\"\",\"year\":0}" http://localhost:5080/api/books
+curl.exe -i -X DELETE http://localhost:5080/api/books/C1
+curl.exe -i http://localhost:5080/api/books/C1
+
+# Перевірка збірки, тестів та Cli
+dotnet build
 dotnet test
+dotnet run --project src/Cli
 ~~~
 
 Сховище Singleton захищене lock, сервіс Scoped. DTO визначає HTTP-контракт, доменна сутність перевіряє стан. Інтеграційний тест WebApplicationFactory виконує створення, читання, редагування, валідацію та видалення.
@@ -1001,12 +1024,15 @@ API використовує SQLite через реалізацію контра
 ~~~powershell
 git switch --detach lab11
 dotnet tool restore
+dotnet ef migrations add InitialCreate --project src/Infrastructure --startup-project src/Api
 dotnet ef database update --project src/Infrastructure --startup-project src/Api
 dotnet run --project src/Api --no-launch-profile -- --urls http://localhost:5080
 dotnet test
 ~~~
 
-Рядок ConnectionStrings:AppDb читається з appsettings або ConnectionStrings__AppDb. Відносний шлях API обчислюється від ContentRootPath. DesignFactory для CLI міграцій приймає CROSSAPP_DB_PATH, інакше data/app.db від поточного каталогу. Щоб працювати з тим самим файлом для ef і API, задайте обом абсолютний шлях через відповідні змінні. Міграція InitialCreate збережена в Git. API також застосовує міграції під час старту. EnsureCreated не використовується. Перезапуск не очищає SQLite. База та WAL виключені з Git.
+Рядок `ConnectionStrings:AppDb` (типово `"Data Source=data/app.db"`) читається з `appsettings.json` або `ConnectionStrings__AppDb`. Відносний шлях API обчислюється від `ContentRootPath`. `DesignFactory` для CLI-міграцій приймає `CROSSAPP_DB_PATH`, інакше `data/app.db` від поточного каталогу. Щоб працювати з тим самим файлом для `ef` і API, задайте обом абсолютний шлях через відповідні змінні. Міграція `InitialCreate` збережена в Git. API також застосовує міграції під час старту (`Database.Migrate()`). `EnsureCreated` не використовується. Перезапуск не очищає SQLite. База та WAL виключені з Git.
+
+**Як скинути БД:** видаліть файл `data/app.db` (разом із `-shm`/`-wal` за наявності) або виконайте `dotnet ef database drop --force --project src/Infrastructure --startup-project src/Api`, після чого заново застосуйте міграції (`dotnet ef database update --project src/Infrastructure --startup-project src/Api`) або перезапустіть API.
 
 <a id="lab12"></a>
 
@@ -1030,7 +1056,7 @@ Blazor InteractiveServer викликає API через HttpClient. Форма 
 | [src/Contracts/BookRequest.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab12/src/Contracts/BookRequest.cs) | Спільні BookRequest і BookPage для HTTP-контракту. |
 
 
-Обрано InteractiveServer: C# компонента виконується на сервері Web, браузер отримує оновлення через SignalR. Web посилається лише на Contracts, API — окремий HTTP процес.
+Обрано `InteractiveServer`: C#-компонента виконується на сервері `Web`, браузер отримує оновлення через SignalR. `Web` посилається лише на `Contracts` (не має посилання на `Infrastructure` і не звертається до БД напряму), а `API` — окремий HTTP-процес.
 
 Термінал 1:
 ~~~powershell
@@ -1042,7 +1068,10 @@ dotnet run --project src/Api --no-launch-profile -- --urls http://localhost:5080
 dotnet run --project src/Web --no-launch-profile -- --urls http://localhost:5180
 ~~~
 
-Відкрийте http://localhost:5180. Форма створює й редагує записи до SQLite. Серверні errors показуються біля списку. Для 404 є окремий текст, недоступне API має видиме повідомлення. Api:BaseUrl у Web/appsettings.json задає адресу API, WebOrigin у конфігурації API задає дозволений origin (типово http://localhost:5180). Для InteractiveServer HttpClient виконується сервером, тому браузерний CORS не блокує цей виклик.
+Відкрийте `http://localhost:5180`. Форма створює й редагує записи до SQLite. Серверні `errors` показуються біля списку. Для `404` є окремий текст, недоступне API має видиме повідомлення. `Api:BaseUrl` у `src/Web/appsettings.json` задає адресу API (`"http://localhost:5080/"`), а `WebOrigin` у конфігурації API (відповідає `Cors:WebOrigin` із методички) задає дозволений origin (типово `http://localhost:5180`). Для `InteractiveServer` `HttpClient` виконується сервером, тому браузерний CORS не блокує цей виклик; `UseCors` додано для підтримки браузерних клієнтів на кшталт **Blazor WebAssembly** (різний origin).
+
+> [!NOTE]
+> Скріншот списку книг у браузері (`http://localhost:5180`) додається до звіту з лабораторної 12 або в каталог `docs/` перед здачею.
 
 | Сторінка | Виклик API | Успіх |
 | --- | --- | --- |
@@ -1077,7 +1106,16 @@ dotnet run --project src/Web --no-launch-profile -- --urls http://localhost:5180
 | [src/Api/Program.cs](https://github.com/s-yaremchuk/CrossApp/tree/lab13-full/src/Api/Program.cs) | CamelCase та сумісні /api/books і /api/v1/books. |
 
 
-Залежності спрямовані до контрактів Core. Core не посилається на інші проєкти. Infrastructure → Core. Api → Core, Infrastructure, Contracts. Cli → Core. Web → Contracts і HTTP API. Core.Tests → Core. Api.Tests → Api. EF та міграції вже розміщені в Infrastructure з lab11. Мертвий MemoryApiStore та шаблонні Counter/Weather видалено. Перевірку бізнес-правил збережено в Core.
+### Архітектура
+
+- `Core` — домен, інтерфейси, винятки (без залежностей від інших наших проєктів та EF/ASP.NET).
+- `Infrastructure` → `Core`
+- `Api` → `Core`, `Infrastructure`, `Contracts`
+- `Cli` → `Core`
+- `Web` → `Contracts` (лише HTTP-контракт API)
+- `Core.Tests` → `Core`; `Api.Tests` → `Api`
+
+**Приклад інверсії залежностей:** інтерфейс `IBookStore` оголошено в `Core`, його SQLite-реалізацію `EfBookStore` винесено в `Infrastructure`, а `src/Api/Program.cs` зв’язує їх через DI (`AddScoped<IBookStore, EfBookStore>`). EF та міграції вже розміщені в `Infrastructure` з `lab11`. Мертвий `MemoryApiStore` та шаблонні `Counter`/`Weather` видалено. Перевірку бізнес-правил збережено в `Core`.
 
 ~~~powershell
 git switch --detach lab13-full
@@ -1116,6 +1154,8 @@ Multi-stage образи відокремлюють SDK-збірку від runt
 | [.env.example](https://github.com/s-yaremchuk/CrossApp/tree/lab14-full/.env.example) | API_PORT, WEB_PORT та DB_NAME. |
 
 
+### Запуск у Docker
+
 ~~~powershell
 git switch --detach lab14-full
 Copy-Item .env.example .env
@@ -1125,11 +1165,15 @@ curl.exe http://localhost:8080/health
 docker compose logs -f api
 docker compose down
 docker compose up -d
+# Повне очищення контейнерів разом із named volume library-data (видаляє БД):
+# docker compose down -v
 ~~~
 
-API — http://localhost:8080/api/books, health — http://localhost:8080/health, Web — http://localhost:8081. Scalar доступний лише у Development. Фінальні образи використовують aspnet:10.0 та користувача app. SDK лишається на build-етапі. У Dockerfile.web publish повторно відновлює залежності після копіювання Razor-файлів, щоб додати неявні статичні ресурси Blazor.
+API — `http://localhost:8080/api/books`, health — `http://localhost:8080/health`, Web — `http://localhost:8081`. Scalar доступний лише у `Development`. Фінальні образи використовують `aspnet:10.0` та користувача `app`. SDK лишається на build-етапі. У `Dockerfile.web` `publish` повторно відновлює залежності після копіювання Razor-файлів, щоб додати неявні статичні ресурси Blazor.
 
-SQLite розміщено в named volume library-data, файл у контейнері /app/data/app.db. Docker керує фізичним розташуванням тому на хості. down зберігає том, down -v видаляє його разом із даними. ConnectionStrings__AppDb та ASPNETCORE_URLS передаються через environment. Web звертається до http://api:8080 усередині мережі Compose.
+**Міграції у контейнері:** обрано автоматичне застосування `Database.Migrate()` під час старту `Api` у `Program.cs` (тому runtime-образ `aspnet:10.0` не потребує `dotnet ef`), на відміну від ручного запуску `docker compose run --rm api dotnet ef database update`.
+
+SQLite розміщено в named volume `library-data`, файл у контейнері `/app/data/app.db`. Docker керує фізичним розташуванням тому на хості. `down` зберігає том, `down -v` видаляє його разом із даними. `ConnectionStrings__AppDb` та `ASPNETCORE_URLS` передаються через `environment`. `Web` звертається до контейнера API за адресою `http://api:8080/` через змінну `Api__BaseUrl=http://api:8080/` усередині мережі Compose. При зайнятому порту хоста без `.env` змінюється ліва частина `ports` у `docker-compose.yml` (наприклад, `"8081:8080"`).
 
 ### Перевірка персистентності
 
