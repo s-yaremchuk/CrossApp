@@ -1,0 +1,136 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IDisposable
+@using Contracts
+@inject IHttpClientFactory Clients
+@inject IJSRuntime JS
+
+<PageTitle>Бібліотека</PageTitle>
+<h1>Примірники бібліотеки</h1>
+@if (error is not null) { <p role="alert">@error</p> }
+<label>Пошук за назвою <input @bind="search" /></label>
+<label>Порядок <select @bind="sort"><option value="id">Номер</option><option value="title">Назва</option></select></label>
+<button @onclick="Load">Знайти</button>
+@if (busy) { <p>Завантаження…</p> }
+<table class="table">
+    <thead><tr><th>Номер</th><th>Назва</th><th>ISBN</th><th>Рік</th><th>Дії</th></tr></thead>
+    <tbody>
+    @foreach (var item in items)
+    {
+        <tr><td>@item.Id</td><td>@item.Title</td><td>@item.Isbn</td><td>@item.Year</td>
+            <td><button @onclick="() => Edit(item)">Редагувати</button>
+                <button @onclick="() => Delete(item)">Видалити</button></td></tr>
+    }
+    </tbody>
+</table>
+<h2>@(editing ? "Редагування" : "Новий примірник")</h2>
+<form @onsubmit="Save" @onsubmit:preventDefault>
+    <label>Номер <input @bind="id" readonly="@editing" /></label>
+    <label>ISBN <input @bind="isbn" /></label>
+    <label>Назва <input @bind="title" /></label>
+    <label>Рік <input type="number" @bind="year" /></label>
+    <label><input type="checkbox" @bind="issued" /> Виданий</label>
+    <button type="submit">Зберегти</button>
+    <button type="button" @onclick="Reset">Очистити</button>
+</form>
+
+@code {
+    private IReadOnlyList<BookRequest> items = [];
+    private string search = "", sort = "id", id = "", isbn = "", title = "";
+    private int year = 2000;
+    private bool issued, editing, busy;
+    private string? error;
+    private CancellationTokenSource? pending;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private CancellationToken Next()
+    {
+        pending?.Cancel();
+        pending?.Dispose();
+        pending = new CancellationTokenSource();
+        return pending.Token;
+    }
+
+    private async Task Load()
+    {
+        var ct = Next();
+        busy = true;
+        error = null;
+        try
+        {
+            var client = Clients.CreateClient("Api");
+            var page = await client.GetFromJsonAsync<BookPage>(
+                $"api/books?pageSize=100&search={Uri.EscapeDataString(search)}&sort={sort}", ct);
+            items = page?.Items ?? [];
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException)
+        { error = "API недоступний або повернув неправильні дані. Перевірте його запуск."; }
+        finally { busy = false; }
+    }
+
+    private void Edit(BookRequest item)
+    {
+        (id, isbn, title, year, issued, editing) = (item.Id, item.Isbn, item.Title, item.Year, item.IsIssued, true);
+        error = null;
+    }
+
+    private void Reset()
+    {
+        id = isbn = title = "";
+        year = 2000;
+        issued = editing = false;
+    }
+
+    private async Task Save()
+    {
+        var ct = Next();
+        try
+        {
+            var client = Clients.CreateClient("Api");
+            var request = new BookRequest(id, isbn, title, year, issued);
+            using var response = editing
+                ? await client.PutAsJsonAsync($"api/books/{Uri.EscapeDataString(id)}", request, ct)
+                : await client.PostAsJsonAsync("api/books", request, ct);
+            if (!response.IsSuccessStatusCode) { await ShowError(response, ct); return; }
+            Reset();
+            await Load();
+        }
+        catch (OperationCanceledException) { }
+        catch (HttpRequestException) { error = "API недоступний. Зміни не підтверджено."; }
+    }
+
+    private async Task Delete(BookRequest item)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Видалити {item.Id}?")) return;
+        var ct = Next();
+        try
+        {
+            using var response = await Clients.CreateClient("Api").DeleteAsync(
+                $"api/books/{Uri.EscapeDataString(item.Id)}", ct);
+            if (!response.IsSuccessStatusCode) { await ShowError(response, ct); return; }
+            await Load();
+        }
+        catch (OperationCanceledException) { }
+        catch (HttpRequestException) { error = "API недоступний. Видалення не підтверджено."; }
+    }
+
+    private async Task ShowError(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        { error = "Примірник уже відсутній. Оновіть список."; return; }
+        var body = await response.Content.ReadAsStringAsync(ct);
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(body);
+            if (json.RootElement.TryGetProperty("errors", out var fields))
+                error = string.Join(" ", fields.EnumerateObject().SelectMany(p =>
+                    p.Value.EnumerateArray().Select(v => $"{p.Name}: {v.GetString()}")));
+            else error = json.RootElement.TryGetProperty("title", out var t) ? t.GetString() : "Операцію відхилено.";
+        }
+        catch (System.Text.Json.JsonException) { error = $"Помилка API: {(int)response.StatusCode}."; }
+    }
+
+    public void Dispose() { pending?.Cancel(); pending?.Dispose(); }
+}

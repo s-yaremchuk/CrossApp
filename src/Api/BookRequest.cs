@@ -1,8 +1,9 @@
+using Contracts;
 using FluentValidation;
 
 namespace Api;
 
-public sealed record BookRequest(string Id, string Isbn, string Title, int Year, bool IsIssued = false);
+
 
 public sealed class BookRequestValidator : AbstractValidator<BookRequest>
 {

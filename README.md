@@ -756,3 +756,28 @@ dotnet test
 ~~~
 
 Рядок ConnectionStrings:AppDb читається з appsettings або ConnectionStrings__AppDb. Відносний шлях API обчислюється від ContentRootPath. DesignFactory для CLI міграцій приймає CROSSAPP_DB_PATH, інакше data/app.db від поточного каталогу. Щоб працювати з тим самим файлом для ef і API, задайте обом абсолютний шлях через відповідні змінні. Міграція InitialCreate збережена в Git. API також застосовує міграції під час старту. EnsureCreated не використовується. Перезапуск не очищає SQLite. База та WAL виключені з Git.
+
+## Лабораторна 12 — Blazor
+
+Обрано InteractiveServer: C# компонента виконується на сервері Web, браузер отримує оновлення через SignalR. Web посилається лише на Contracts, API — окремий HTTP процес.
+
+Термінал 1:
+~~~powershell
+git switch --detach lab12
+dotnet run --project src/Api --no-launch-profile -- --urls http://localhost:5080
+~~~
+Термінал 2:
+~~~powershell
+dotnet run --project src/Web --no-launch-profile -- --urls http://localhost:5180
+~~~
+
+Відкрийте http://localhost:5180. Форма створює й редагує записи до SQLite. Серверні errors показуються біля списку. Для 404 є окремий текст, недоступне API має видиме повідомлення. Api:BaseUrl у Web/appsettings.json задає адресу API, WebOrigin у конфігурації API задає дозволений origin (типово http://localhost:5180). Для InteractiveServer HttpClient виконується сервером, тому браузерний CORS не блокує цей виклик.
+
+| Сторінка | Виклик API | Успіх |
+| --- | --- | --- |
+| /, список і пошук | GET /api/books?search=...&sort=... | 200 |
+| /, створення | POST /api/books | 201 |
+| /, редагування | PUT /api/books/{id} | 204 |
+| /, видалення | DELETE /api/books/{id} | 204 |
+
+Додатково реалізовано підтвердження видалення, пошук/сортування на API, спільні Contracts та скасування попереднього запиту й Dispose. Спільний контракт зменшує дублювання, але потребує узгодженого оновлення клієнта й сервера. У браузері перевірено створення UI-01, редагування назви й відображення помилок порожньої форми.
