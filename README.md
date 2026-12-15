@@ -724,3 +724,21 @@ dotnet run --project src/Cli -- import-async src/Cli/bin/Debug/net10.0/data/cata
 | CROSSAPP_ENVIRONMENT | вибір профілю |
 
 Порядок джерел: базовий JSON → профіль JSON → user-secrets → CROSSAPP_ змінні. Проста CROSSAPP_DATA_PATH має пріоритет для шляху. Код друкує лише факт наявності секрету. User-secrets у Windows розміщені в AppData/Roaming/Microsoft/UserSecrets поза Git. Bash-приклад: CROSSAPP_DATA_PATH=/tmp/crossapp dotnet run --project src/Cli -- export. Для перевірки довільного cwd виконайте з src/Cli команду dotnet run -- config: повний шлях такий самий. Запис DTO атомарний через File.Move.
+
+## Лабораторна 10 — Minimal API
+
+~~~powershell
+git switch --detach lab10
+$env:ASPNETCORE_ENVIRONMENT="Development"
+dotnet run --project src/Api --no-launch-profile -- --urls http://localhost:5080
+~~~
+
+Scalar — http://localhost:5080/scalar/v1, OpenAPI — /openapi/v1.json. Маршрути /api/books підтримують GET списку (page, pageSize, search, sort), GET /{id}, POST, PUT /{id}, DELETE /{id}. JSON тіла: {"id":"C1","isbn":"isbn","title":"Книга","year":2000,"isIssued":false}. POST повертає 201 з Location, PUT/DELETE 204, відсутній id 404, валідація 400 з errors, конфлікт 409. FluentValidation викликається endpoint-фільтром. Неочікувані помилки дають ProblemDetails без деталей реалізації.
+
+~~~powershell
+curl.exe -i http://localhost:5080/api/books
+curl.exe -i -H "Content-Type: application/json" -d '{"id":"C1","isbn":"isbn","title":"Книга","year":2000}' http://localhost:5080/api/books
+dotnet test
+~~~
+
+Сховище Singleton захищене lock, сервіс Scoped. DTO визначає HTTP-контракт, доменна сутність перевіряє стан. Інтеграційний тест WebApplicationFactory виконує створення, читання, редагування, валідацію та видалення.
