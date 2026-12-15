@@ -1,6 +1,6 @@
-using Contracts;
 using System.Net;
 using System.Net.Http.Json;
+using Contracts;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Api.Tests;

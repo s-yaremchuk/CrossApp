@@ -77,6 +77,14 @@ public sealed class CoreChecks
         finally { File.Delete(file); }
     }
 
+    [Fact]
+    public void CoreHasNoOuterLayerDependencies()
+    {
+        var references = typeof(BookCopy).Assembly.GetReferencedAssemblies().Select(a => a.Name ?? "");
+        Assert.DoesNotContain(references, name => name.Contains("EntityFrameworkCore") ||
+            name.Contains("AspNetCore") || name is "Api" or "Infrastructure" or "Web");
+    }
+
     private sealed class WaitingImporter : ICatalogImporter
     {
         public async Task<IReadOnlyList<BookCopy>> LoadAsync(string path, CancellationToken ct = default)

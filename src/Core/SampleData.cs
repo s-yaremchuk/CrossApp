@@ -20,10 +20,10 @@ public static class SampleData
         ];
         foreach (var book in books)
             for (int number = 1; number <= 2; number++)
-                {
-                    var copy = BookCopy.Create($"{book.Id}-{number}", book);
-                    if (number == 2) copy.Issue();
-                    yield return copy;
-                }
+            {
+                var copy = BookCopy.Create($"{book.Id}-{number}", book);
+                if (number == 2) copy.Issue();
+                yield return copy;
+            }
     }
 }

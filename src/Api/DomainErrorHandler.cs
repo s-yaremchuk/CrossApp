@@ -9,6 +9,7 @@ public sealed class DomainErrorHandler : IExceptionHandler
     {
         int status = exception switch
         {
+            BadHttpRequestException => 400,
             DomainException => 409,
             InvalidOperationException => 409,
             ArgumentException => 400,

@@ -34,7 +34,9 @@ public static class ReportService
     }
 
     public static IReadOnlyList<BookSummary> QueryGroups(IEnumerable<BookCopy> source) =>
-        (from c in source group c by c.Isbn into g orderby g.Key
+        (from c in source
+         group c by c.Isbn into g
+         orderby g.Key
          select new BookSummary(g.Key, g.Count(), g.Count(c => c.IsIssued))).ToArray();
 
     public static IReadOnlyList<LendingSummary> Lending(IEnumerable<BookCopy> copies, IEnumerable<Loan> loans) =>

@@ -781,3 +781,21 @@ dotnet run --project src/Web --no-launch-profile -- --urls http://localhost:5180
 | /, видалення | DELETE /api/books/{id} | 204 |
 
 Додатково реалізовано підтвердження видалення, пошук/сортування на API, спільні Contracts та скасування попереднього запиту й Dispose. Спільний контракт зменшує дублювання, але потребує узгодженого оновлення клієнта й сервера. У браузері перевірено створення UI-01, редагування назви й відображення помилок порожньої форми.
+
+
+## Лабораторна 13 — архітектура та якість
+
+Залежності спрямовані до контрактів Core. Core не посилається на інші проєкти. Infrastructure → Core. Api → Core, Infrastructure, Contracts. Cli → Core. Web → Contracts і HTTP API. Core.Tests → Core. Api.Tests → Api. EF та міграції вже розміщені в Infrastructure з lab11. Мертвий MemoryApiStore та шаблонні Counter/Weather видалено. Перевірку бізнес-правил збережено в Core.
+
+~~~powershell
+git switch --detach lab13
+dotnet list src/Core/Core.csproj reference
+dotnet list src/Core/Core.csproj package
+dotnet format --verify-no-changes
+dotnet build
+dotnet test
+~~~
+
+.editorconfig задає відступи й LF, Directory.Build.props вмикає аналізатори та TreatWarningsAsErrors. Архітектурний тест забороняє зовнішні залежності Core. Усі 400/404 використовують ProblemDetails; для валідації є errors. Приклад 404: {"type":"https://tools.ietf.org/html/rfc9110#section-15.5.5","title":"Примірник не знайдено.","status":404}. JSON має camelCase. Маршрути /api/v1/books мають той самий контракт, /api/books лишається сумісною адресою. Подальші несумісні зміни потребуватимуть v2, v1 зберігатиметься на час переходу клієнтів.
+
+Залишковий технічний борг: IBookStore синхронний для SQLite; кеш читання розрахований на локальні зміни через цей декоратор; додатковий режим історії видач має окреме JSON-сховище.
